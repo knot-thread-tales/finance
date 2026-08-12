@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Admin — Wealth Ledger</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="admin.css?v=20260811">
+</head>
+<body>
+
+<!-- ══════════════════ LOGIN ══════════════════ -->
+<div id="loginScreen" class="admin-login">
+  <form id="loginForm" class="admin-login__card">
+    <div class="admin-login__brand">💠 <span>Wealth Ledger</span></div>
+    <p class="admin-login__sub">Admin — sign in to manage your finances</p>
+    <label class="admin-field">
+      <span>Email</span>
+      <input type="email" id="loginEmail" required autocomplete="username">
+    </label>
+    <label class="admin-field">
+      <span>Password</span>
+      <input type="password" id="loginPassword" required autocomplete="current-password">
+    </label>
+    <div id="loginError" class="admin-login__error" hidden></div>
+    <button type="submit" class="admin-btn admin-btn--primary admin-btn--block">Sign In</button>
+    <p class="admin-login__note">No public sign-up — accounts are created directly in Supabase.</p>
+  </form>
+</div>
+
+<!-- ══════════════════ DASHBOARD SHELL ══════════════════ -->
+<div id="dashboard" class="admin-shell" hidden>
+
+  <div id="sidebarBackdrop" class="admin-sidebar-backdrop"></div>
+
+  <aside class="admin-sidebar">
+    <div class="admin-sidebar__top">
+      <div class="admin-sidebar__brand">💠 <span>Wealth Ledger</span></div>
+      <button id="sidebarClose" class="admin-icon-btn admin-sidebar__close" aria-label="Close menu">✕</button>
+    </div>
+    <nav id="adminNav" class="admin-nav"><!-- populated by admin.js from NAV_GROUPS --></nav>
+    <div class="admin-sidebar__bottom">
+      <button id="logoutBtn" class="admin-btn admin-btn--ghost admin-btn--block">↩ Sign Out</button>
+    </div>
+  </aside>
+
+  <div class="admin-main">
+    <header class="admin-topbar">
+      <button id="menuToggle" class="admin-icon-btn admin-topbar__menu" aria-label="Open menu">☰</button>
+      <h1 id="viewTitle" class="admin-topbar__title">Dashboard</h1>
+      <div class="admin-topbar__actions">
+        <button id="addBtn" class="admin-btn admin-btn--primary" hidden>+ Add</button>
+      </div>
+    </header>
+
+    <main id="viewBody" class="admin-view"></main>
+  </div>
+</div>
+
+<!-- ══════════════════ RECORD MODAL ══════════════════ -->
+<div id="recordModal" class="admin-modal-backdrop" hidden>
+  <div class="admin-modal">
+    <div class="admin-modal__header">
+      <h2 id="modalTitle">Add Record</h2>
+      <button id="modalClose" class="admin-icon-btn" aria-label="Close">✕</button>
+    </div>
+    <form id="recordForm" class="admin-modal__body"></form>
+    <div class="admin-modal__footer">
+      <button type="button" id="modalCancel" class="admin-btn admin-btn--ghost">Cancel</button>
+      <button type="submit" form="recordForm" id="modalSave" class="admin-btn admin-btn--primary">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════ IMPORT MODAL ══════════════════ -->
+<div id="importModal" class="admin-modal-backdrop" hidden>
+  <div class="admin-modal">
+    <div class="admin-modal__header">
+      <h2>Import JSON</h2>
+      <button id="importModalClose" class="admin-icon-btn" aria-label="Close">✕</button>
+    </div>
+    <div class="admin-modal__body">
+      <p class="admin-hint">Paste a JSON array of records for the current table, or upload a file exported from "Export → JSON Backup".</p>
+      <textarea id="importTextarea" rows="10" placeholder="[ { ... }, { ... } ]"></textarea>
+      <input type="file" id="importFile" accept="application/json">
+      <div id="importPreview" class="admin-import-preview"></div>
+    </div>
+    <div class="admin-modal__footer">
+      <button type="button" id="importCancel" class="admin-btn admin-btn--ghost">Cancel</button>
+      <button type="button" id="importValidate" class="admin-btn admin-btn--ghost">Validate</button>
+      <button type="button" id="importConfirm" class="admin-btn admin-btn--primary" disabled>Confirm Import</button>
+    </div>
+  </div>
+</div>
+
+<div id="adminToastHost" class="admin-toast-host"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="config.js?v=20260811"></script>
+<script src="admin.js?v=20260811"></script>
+</body>
+</html>
