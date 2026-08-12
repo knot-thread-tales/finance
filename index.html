@@ -1,76 +1,33 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
-<title>Wealth Ledger — Personal Finance</title>
-<meta name="robots" content="noindex, nofollow">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20260811">
-</head>
-<body>
-
-<!-- ══════════════════ LOGIN GATE ══════════════════ -->
-<div id="loginScreen" class="login-screen">
-  <form id="loginForm" class="login-card">
-    <div class="login-card__brand">💠 <span>Wealth Ledger</span></div>
-    <p class="login-card__tagline">Your complete financial picture, in one place.</p>
-    <label class="field"><span>Email</span><input type="email" id="loginEmail" required autocomplete="username"></label>
-    <label class="field"><span>Password</span><input type="password" id="loginPassword" required autocomplete="current-password"></label>
-    <div id="loginError" class="login-card__error" hidden></div>
-    <button type="submit" class="btn btn--primary btn--block">Sign In</button>
-    <p class="login-card__note">Private system — no public sign-up.</p>
-  </form>
-</div>
-
-<!-- ══════════════════ APP SHELL ══════════════════ -->
-<div id="appShell" class="app-shell" hidden>
-
-  <header class="topbar">
-    <div class="topbar__brand">💠 <span>Wealth Ledger</span></div>
-    <nav class="topbar__nav" id="topNav">
-      <button class="topbar__nav-btn active" data-tab="overview">Overview</button>
-      <button class="topbar__nav-btn" data-tab="cashflow">Cash Flow</button>
-      <button class="topbar__nav-btn" data-tab="chitti">Chitti</button>
-      <button class="topbar__nav-btn" data-tab="lending">Lending</button>
-      <button class="topbar__nav-btn" data-tab="loans">Loans</button>
-      <button class="topbar__nav-btn" data-tab="investments">Investments</button>
-      <button class="topbar__nav-btn" data-tab="goals">Goals</button>
-      <button class="topbar__nav-btn" data-tab="health">Health Score</button>
-    </nav>
-    <div class="topbar__actions">
-      <button id="darkModeToggle" class="icon-btn" aria-label="Toggle dark mode" title="Toggle dark mode">🌙</button>
-      <button id="signOutBtn" class="icon-btn" aria-label="Sign out" title="Sign out">↩</button>
-    </div>
-  </header>
-
-  <main id="mainContent" class="main-content"></main>
-
-  <nav class="bottom-nav" id="bottomNav">
-    <button class="bottom-nav__btn active" data-tab="overview"><span>🏠</span>Dashboard</button>
-    <button class="bottom-nav__btn" data-tab="cashflow"><span>💵</span>Cash Flow</button>
-    <button class="bottom-nav__btn" data-tab="chitti"><span>🧶</span>Chitti</button>
-    <button class="bottom-nav__btn" data-tab="health"><span>❤️</span>Health</button>
-    <button class="bottom-nav__btn" data-tab="more"><span>⋯</span>More</button>
-  </nav>
-
-  <div id="moreDrawer" class="more-drawer" hidden>
-    <div class="more-drawer__backdrop" id="moreDrawerBackdrop"></div>
-    <div class="more-drawer__sheet">
-      <button class="more-drawer__item" data-tab="lending">🤝 Lending</button>
-      <button class="more-drawer__item" data-tab="loans">🏦 Loans</button>
-      <button class="more-drawer__item" data-tab="investments">📈 Investments</button>
-      <button class="more-drawer__item" data-tab="goals">🎯 Savings Goals</button>
-      <button class="more-drawer__item" data-tab="health">❤️ Health Score</button>
-      <button class="more-drawer__item more-drawer__item--muted" id="moreCloseBtn">Close</button>
-    </div>
-  </div>
-</div>
-
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="config.js?v=20260811"></script>
-<script src="app.js?v=20260811"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wealth Flow Ledger — Money Flow & Loan Tracker</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Plus Jakarta Sans', 'sans-serif'],
+              display: ['Space Grotesk', 'sans-serif'],
+            }
+          }
+        }
+      }
+    </script>
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="styles.css" />
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Supabase JS Client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  </head>
+  <body class="min-h-screen bg-slate-100/70 text-slate-900 font-sans flex flex-col">
+    <div id="app" class="flex-1 flex flex-col"></div>
+    <script src="config.js"></script>
+    <script src="app.js"></script>
+  </body>
 </html>
