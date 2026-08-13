@@ -14,193 +14,219 @@
     });
   }
 
-  // Default Config & Initial Sample Data (using valid UUIDs)
+  // Default Config (used only until the real row loads from Supabase)
   const INITIAL_CONFIG = {
-    monthlyIncome: 125000,
+    monthlyIncome: 0,
     currencySymbol: '₹',
-    estimatedLivingExpenses: 25000
+    estimatedLivingExpenses: 0
   };
 
-  const today = new Date();
-  const sixMonthsAgo = new Date();
-  sixMonthsAgo.setMonth(today.getMonth() - 6);
-  const dateSixMonthsAgo = sixMonthsAgo.toISOString().slice(0, 10);
-
-  const tenMonthsAgo = new Date();
-  tenMonthsAgo.setMonth(today.getMonth() - 10);
-  const dateTenMonthsAgo = tenMonthsAgo.toISOString().slice(0, 10);
-
-  const INITIAL_CHITTS = [
-    {
-      id: '11111111-1111-4111-8111-111111111111',
-      name: 'Sri Laxmi Chit Scheme A',
-      organizer: 'Laxmi Chits Pvt Ltd',
-      totalOutcomeAmount: 500000,
-      monthlyInstallment: 10000,
-      startDate: '2025-01-10',
-      totalMonths: 50,
-      completedMonths: 18,
-      dueDayOfMonth: 5,
-      status: 'active',
-      notes: '50-month ₹5L chit group. Outcome scheduled for March 2029.'
-    },
-    {
-      id: '11111111-1111-4111-8111-111111111112',
-      name: 'Friend Circle Chit - 25M',
-      organizer: 'Self Managed Group',
-      totalOutcomeAmount: 200000,
-      monthlyInstallment: 8000,
-      startDate: '2025-08-01',
-      totalMonths: 25,
-      completedMonths: 12,
-      dueDayOfMonth: 10,
-      status: 'active',
-      notes: '25-month group among colleagues. 13 months remaining.'
-    },
-    {
-      id: '11111111-1111-4111-8111-111111111113',
-      name: 'Kapil Chits Gold Scheme',
-      organizer: 'Kapil Chits',
-      totalOutcomeAmount: 1000000,
-      monthlyInstallment: 25000,
-      startDate: '2024-03-15',
-      totalMonths: 40,
-      completedMonths: 30,
-      dueDayOfMonth: 15,
-      status: 'active',
-      auctionMonth: 28,
-      actualReceivedAmount: 880000,
-      notes: 'Won in auction on Month 28. Payout received.'
+  // Simple toast notification so DB write failures are never silent
+  function showToast(message, type = 'error') {
+    let container = document.getElementById('wfl-toast-container');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'wfl-toast-container';
+      container.style.cssText = 'position:fixed;top:16px;right:16px;z-index:9999;display:flex;flex-direction:column;gap:8px;max-width:360px;';
+      document.body.appendChild(container);
     }
-  ];
+    const toast = document.createElement('div');
+    const bg = type === 'error' ? '#dc2626' : type === 'success' ? '#059669' : '#334155';
+    toast.style.cssText = `background:${bg};color:#fff;padding:10px 14px;border-radius:10px;font-size:12.5px;font-weight:500;box-shadow:0 4px 12px rgba(0,0,0,.2);`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(() => toast.remove(), type === 'error' ? 6000 : 3500);
+  }
 
-  const INITIAL_LOANS = [
-    {
-      id: '22222222-2222-4222-8222-222222222221',
-      name: 'HDFC Home Loan',
-      lender: 'HDFC Bank',
-      principalAmount: 2500000,
-      interestRate: 8.5,
-      totalMonths: 180,
-      startDate: '2022-04-05',
-      monthlyEmi: 24600,
-      completedEmis: 52,
-      dueDayOfMonth: 5,
-      status: 'active',
-      notes: 'Home mortgage. 128 EMIs remaining.'
-    },
-    {
-      id: '22222222-2222-4222-8222-222222222222',
-      name: 'SBI Car Loan (Creta)',
-      lender: 'State Bank of India',
-      principalAmount: 600000,
-      interestRate: 9.2,
-      totalMonths: 60,
-      startDate: '2024-01-10',
-      monthlyEmi: 12500,
-      completedEmis: 31,
-      dueDayOfMonth: 10,
-      status: 'active',
-      notes: 'Vehicle loan for Hyundai Creta. 29 EMIs left.'
-    },
-    {
-      id: '22222222-2222-4222-8222-222222222223',
-      name: 'Personal Loan - ICICI',
-      lender: 'ICICI Bank',
-      principalAmount: 200000,
-      interestRate: 11.5,
-      totalMonths: 24,
-      startDate: '2025-06-01',
-      monthlyEmi: 9370,
-      completedEmis: 14,
-      dueDayOfMonth: 1,
-      status: 'active',
-      notes: '10 EMIs remaining until fully cleared.'
+  // Shared form-busy helper: spinner + disabled fields while a request is in flight.
+  function setFormBusy(form, busy, savingLabel = 'Saving…') {
+    if (!form) return;
+    const btn = form.querySelector('button[type="submit"]');
+    const fields = Array.from(form.elements);
+    if (busy) {
+      if (btn) {
+        btn.dataset.originalHtml = btn.innerHTML;
+        btn.innerHTML = `<span class="inline-flex items-center gap-1.5"><i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>${savingLabel}</span>`;
+      }
+      fields.forEach(el => { el.disabled = true; });
+      if (window.lucide) window.lucide.createIcons();
+    } else {
+      if (btn && btn.dataset.originalHtml) {
+        btn.innerHTML = btn.dataset.originalHtml;
+        delete btn.dataset.originalHtml;
+      }
+      fields.forEach(el => { el.disabled = false; });
+      if (window.lucide) window.lucide.createIcons();
     }
-  ];
-
-  const INITIAL_MONEY_LENT = [
-    {
-      id: '33333333-3333-4333-8333-333333333331',
-      borrowerName: 'Ramesh Kumar (Business)',
-      principalAmount: 200000,
-      dateGiven: dateSixMonthsAgo,
-      interestRate: 2,
-      interestType: 'monthly_percent',
-      status: 'active',
-      repayments: [
-        { id: '44444444-4444-4444-8444-444444444441', date: '2026-04-10', amount: 8000, type: 'interest', note: 'Interest for Month 1 & 2' },
-        { id: '44444444-4444-4444-8444-444444444442', date: '2026-06-15', amount: 8000, type: 'interest', note: 'Interest for Month 3 & 4' }
-      ],
-      notes: 'Given for shop expansion. Agreed at 2% monthly interest (vaddi).'
-    },
-    {
-      id: '33333333-3333-4333-8333-333333333332',
-      borrowerName: 'Suresh V (Relative)',
-      principalAmount: 50000,
-      dateGiven: dateTenMonthsAgo,
-      interestRate: 18,
-      interestType: 'annual_percent',
-      status: 'partially_repaid',
-      repayments: [
-        { id: '44444444-4444-4444-8444-444444444443', date: '2026-03-01', amount: 20000, type: 'principal', note: 'Partial principal repayment' },
-        { id: '44444444-4444-4444-8444-444444444444', date: '2026-05-01', amount: 4500, type: 'interest', note: 'Cleared interest till May' }
-      ],
-      notes: 'Emergency medical loan at 18% per year. ₹20k principal repaid.'
-    }
-  ];
-
-  const INITIAL_EXPENSES = [
-    { id: '55555555-5555-4555-8555-555555555551', name: 'House Rent', amount: 18000, category: 'rent', dueDayOfMonth: 1, isActive: true },
-    { id: '55555555-5555-4555-8555-555555555552', name: 'Mutual Fund SIP (Nifty 50)', amount: 10000, category: 'sip', dueDayOfMonth: 10, isActive: true },
-    { id: '55555555-5555-4555-8555-555555555553', name: 'Term Insurance Policy', amount: 2500, category: 'insurance', dueDayOfMonth: 15, isActive: true }
-  ];
+  }
 
   // Global Config fallback
   const defaultConfigUrl = window.CONFIG?.supabase?.url || '';
   const defaultConfigKey = window.CONFIG?.supabase?.anonKey || '';
 
-  // Application State
+  // Application State — all record data now lives in Supabase only.
+  // Arrays start empty and are populated exclusively by syncFromSupabase().
   let state = {
     activeTab: 'overview',
     searchQuery: '',
     modalType: 'none', // 'none' | 'chit' | 'loan' | 'lent' | 'repayment' | 'config' | 'schedule' | 'supabase_config' | 'expense'
     selectedItem: null,
-    paidChecklist: JSON.parse(localStorage.getItem('wfl_paidChecklist')) || {},
+    isLoading: true,
+    syncError: null,
+    session: null,
+    paidChecklist: {},
     supabaseUrl: localStorage.getItem('wfl_supabase_url') || defaultConfigUrl,
     supabaseKey: localStorage.getItem('wfl_supabase_key') || defaultConfigKey,
     supabaseConnected: false,
-    config: JSON.parse(localStorage.getItem('wfl_config')) || INITIAL_CONFIG,
-    chitts: JSON.parse(localStorage.getItem('wfl_chitts')) || INITIAL_CHITTS,
-    loans: JSON.parse(localStorage.getItem('wfl_loans')) || INITIAL_LOANS,
-    moneyLent: JSON.parse(localStorage.getItem('wfl_moneyLent')) || INITIAL_MONEY_LENT,
-    expenses: JSON.parse(localStorage.getItem('wfl_expenses')) || INITIAL_EXPENSES
+    configId: null,
+    config: INITIAL_CONFIG,
+    chitts: [],
+    loans: [],
+    moneyLent: [],
+    expenses: []
   };
 
   // Supabase Integration Client
   let supabase = null;
 
   function initSupabase() {
+    state.isLoading = true;
+    state.syncError = null;
     if (window.supabase && state.supabaseUrl && state.supabaseKey) {
       try {
         supabase = window.supabase.createClient(state.supabaseUrl, state.supabaseKey);
         state.supabaseConnected = true;
-        syncFromSupabase();
+        // Fires immediately with the current session (if any), then again on
+        // every sign-in/sign-out. This is the single source of truth for
+        // whether we're allowed to talk to the data tables.
+        supabase.auth.onAuthStateChange((_event, session) => {
+          state.session = session;
+          if (session) {
+            syncFromSupabase();
+          } else {
+            resetDataState();
+            state.isLoading = false;
+            render();
+          }
+        });
       } catch (e) {
         console.warn('Supabase init failed:', e);
+        supabase = null;
         state.supabaseConnected = false;
+        state.isLoading = false;
+        state.syncError = 'Could not connect to Supabase: ' + e.message;
+        render();
       }
     } else {
+      supabase = null;
       state.supabaseConnected = false;
+      state.isLoading = false;
+      state.syncError = window.supabase
+        ? 'Supabase URL/Key are not configured.'
+        : 'Supabase client library failed to load (check your network/CDN access).';
+      render();
     }
   }
 
+  function resetDataState() {
+    state.chitts = [];
+    state.loans = [];
+    state.moneyLent = [];
+    state.expenses = [];
+    state.paidChecklist = {};
+    state.configId = null;
+    state.config = INITIAL_CONFIG;
+    state.selectedItem = null;
+    state.modalType = 'none';
+    state.syncError = null;
+  }
+
+  // Row <-> app-state mappers (kept in one place so create/update/sync agree)
+  function mapChitRow(c) {
+    return {
+      id: c.id,
+      name: c.name,
+      organizer: c.organizer || '',
+      totalOutcomeAmount: Number(c.total_outcome_amount),
+      monthlyInstallment: Number(c.monthly_installment),
+      startDate: c.start_date,
+      totalMonths: Number(c.total_months),
+      completedMonths: Number(c.completed_months),
+      dueDayOfMonth: Number(c.due_day_of_month || 5),
+      status: c.status || 'active',
+      auctionMonth: c.auction_month,
+      actualReceivedAmount: c.actual_received_amount ? Number(c.actual_received_amount) : undefined,
+      notes: c.notes || ''
+    };
+  }
+
+  function mapLoanRow(l) {
+    return {
+      id: l.id,
+      name: l.name,
+      lender: l.lender,
+      principalAmount: Number(l.principal_amount),
+      interestRate: Number(l.interest_rate),
+      totalMonths: Number(l.total_months),
+      startDate: l.start_date,
+      monthlyEmi: Number(l.monthly_emi),
+      completedEmis: Number(l.completed_emis),
+      dueDayOfMonth: Number(l.due_day_of_month || 10),
+      status: l.status || 'active',
+      notes: l.notes || ''
+    };
+  }
+
+  function mapLentRow(m) {
+    return {
+      id: m.id,
+      borrowerName: m.borrower_name,
+      principalAmount: Number(m.principal_amount),
+      dateGiven: m.date_given,
+      interestRate: Number(m.interest_rate),
+      interestType: m.interest_type,
+      status: m.status || 'active',
+      completionDate: m.completion_date,
+      notes: m.notes || '',
+      repayments: (m.repayments || []).map(mapRepaymentRow)
+    };
+  }
+
+  function mapRepaymentRow(r) {
+    return {
+      id: r.id,
+      date: r.date,
+      amount: Number(r.amount),
+      type: r.type,
+      note: r.note || ''
+    };
+  }
+
+  function mapExpenseRow(e) {
+    return {
+      id: e.id,
+      name: e.name,
+      amount: Number(e.amount),
+      category: e.category,
+      dueDayOfMonth: Number(e.due_day_of_month || 1),
+      isActive: e.is_active !== false
+    };
+  }
+
   async function syncFromSupabase() {
-    if (!supabase) return;
+    if (!supabase) {
+      state.isLoading = false;
+      render();
+      return;
+    }
+    const errors = [];
+
     try {
-      // 1. User Config
-      const { data: cfg } = await supabase.from('user_config').select('*').limit(1).maybeSingle();
+      // 1. User Config (single row table)
+      const { data: cfg, error: cfgErr } = await supabase.from('user_config').select('*').limit(1).maybeSingle();
+      if (cfgErr) { errors.push('user_config: ' + cfgErr.message); }
       if (cfg) {
+        state.configId = cfg.id;
         state.config = {
           monthlyIncome: Number(cfg.monthly_income),
           currencySymbol: cfg.currency_symbol || '₹',
@@ -209,104 +235,47 @@
       }
 
       // 2. Chit Funds
-      const { data: ch } = await supabase.from('chitt_funds').select('*').order('created_at', { ascending: true });
-      if (ch && ch.length > 0) {
-        state.chitts = ch.map(c => ({
-          id: c.id,
-          name: c.name,
-          organizer: c.organizer || '',
-          totalOutcomeAmount: Number(c.total_outcome_amount),
-          monthlyInstallment: Number(c.monthly_installment),
-          startDate: c.start_date,
-          totalMonths: Number(c.total_months),
-          completedMonths: Number(c.completed_months),
-          dueDayOfMonth: Number(c.due_day_of_month || 5),
-          status: c.status || 'active',
-          auctionMonth: c.auction_month,
-          actualReceivedAmount: c.actual_received_amount ? Number(c.actual_received_amount) : undefined,
-          notes: c.notes || ''
-        }));
-      }
+      const { data: ch, error: chErr } = await supabase.from('chitt_funds').select('*').order('created_at', { ascending: true });
+      if (chErr) errors.push('chitt_funds: ' + chErr.message);
+      state.chitts = (ch || []).map(mapChitRow);
 
       // 3. Loans
-      const { data: ln } = await supabase.from('loans').select('*').order('created_at', { ascending: true });
-      if (ln && ln.length > 0) {
-        state.loans = ln.map(l => ({
-          id: l.id,
-          name: l.name,
-          lender: l.lender,
-          principalAmount: Number(l.principal_amount),
-          interestRate: Number(l.interest_rate),
-          totalMonths: Number(l.total_months),
-          startDate: l.start_date,
-          monthlyEmi: Number(l.monthly_emi),
-          completedEmis: Number(l.completed_emis),
-          dueDayOfMonth: Number(l.due_day_of_month || 10),
-          status: l.status || 'active',
-          notes: l.notes || ''
-        }));
-      }
+      const { data: ln, error: lnErr } = await supabase.from('loans').select('*').order('created_at', { ascending: true });
+      if (lnErr) errors.push('loans: ' + lnErr.message);
+      state.loans = (ln || []).map(mapLoanRow);
 
       // 4. Money Lent & Repayments
-      const { data: ml } = await supabase.from('money_lent').select('*, repayments(*)').order('created_at', { ascending: true });
-      if (ml && ml.length > 0) {
-        state.moneyLent = ml.map(m => ({
-          id: m.id,
-          borrowerName: m.borrower_name,
-          principalAmount: Number(m.principal_amount),
-          dateGiven: m.date_given,
-          interestRate: Number(m.interest_rate),
-          interestType: m.interest_type,
-          status: m.status || 'active',
-          completionDate: m.completion_date,
-          notes: m.notes || '',
-          repayments: (m.repayments || []).map(r => ({
-            id: r.id,
-            date: r.date,
-            amount: Number(r.amount),
-            type: r.type,
-            note: r.note || ''
-          }))
-        }));
-      }
+      const { data: ml, error: mlErr } = await supabase.from('money_lent').select('*, repayments(*)').order('created_at', { ascending: true });
+      if (mlErr) errors.push('money_lent: ' + mlErr.message);
+      state.moneyLent = (ml || []).map(mapLentRow);
 
       // 5. Fixed Expenses
-      const { data: ex } = await supabase.from('fixed_expenses').select('*').order('created_at', { ascending: true });
-      if (ex && ex.length > 0) {
-        state.expenses = ex.map(e => ({
-          id: e.id,
-          name: e.name,
-          amount: Number(e.amount),
-          category: e.category,
-          dueDayOfMonth: Number(e.due_day_of_month || 1),
-          isActive: e.is_active !== false
-        }));
-      }
+      const { data: ex, error: exErr } = await supabase.from('fixed_expenses').select('*').order('created_at', { ascending: true });
+      if (exErr) errors.push('fixed_expenses: ' + exErr.message);
+      state.expenses = (ex || []).map(mapExpenseRow);
 
       // 6. Paid Checklist
-      const { data: pc } = await supabase.from('paid_checklist').select('*');
-      if (pc && pc.length > 0) {
-        const checklistObj = {};
-        pc.forEach(item => {
-          checklistObj[item.item_key] = item.is_paid;
-        });
-        state.paidChecklist = checklistObj;
-      }
+      const { data: pc, error: pcErr } = await supabase.from('paid_checklist').select('*');
+      if (pcErr) errors.push('paid_checklist: ' + pcErr.message);
+      const checklistObj = {};
+      (pc || []).forEach(item => { checklistObj[item.item_key] = item.is_paid; });
+      state.paidChecklist = checklistObj;
 
-      saveLocalState();
-      render();
+      if (errors.length > 0) {
+        console.error('Supabase sync errors:', errors);
+        state.syncError = 'Some data failed to load from Supabase: ' + errors.join('; ');
+        showToast('Failed to load some data from Supabase — check console for details.', 'error');
+      } else {
+        state.syncError = null;
+      }
     } catch (err) {
       console.error('Supabase sync error:', err);
+      state.syncError = 'Could not reach Supabase: ' + err.message;
+      showToast(state.syncError, 'error');
     }
-  }
 
-  function saveLocalState() {
-    localStorage.setItem('wfl_config', JSON.stringify(state.config));
-    localStorage.setItem('wfl_chitts', JSON.stringify(state.chitts));
-    localStorage.setItem('wfl_loans', JSON.stringify(state.loans));
-    localStorage.setItem('wfl_moneyLent', JSON.stringify(state.moneyLent));
-    localStorage.setItem('wfl_expenses', JSON.stringify(state.expenses));
-    localStorage.setItem('wfl_paidChecklist', JSON.stringify(state.paidChecklist));
+    state.isLoading = false;
+    render();
   }
 
   // Formatting & Financial Calculation Helpers
@@ -434,6 +403,29 @@
     const app = document.getElementById('app');
     if (!app) return;
 
+    // While the very first Supabase fetch is in flight, show a loading
+    // screen instead of any stale/fake data.
+    if (state.isLoading) {
+      app.innerHTML = `
+        <div class="flex-1 flex flex-col items-center justify-center gap-3 text-slate-500 py-24">
+          <i data-lucide="loader-2" class="w-6 h-6 animate-spin"></i>
+          <p class="text-sm font-medium">Loading your data from Supabase…</p>
+        </div>
+      `;
+      if (window.lucide) window.lucide.createIcons();
+      return;
+    }
+
+    // Connected to Supabase but no signed-in user: show the login screen
+    // instead of the app. Data tables are RLS-locked to authenticated users,
+    // so there is nothing to show (or safely write) until this passes.
+    if (state.supabaseConnected && !state.session) {
+      app.innerHTML = renderLoginScreen();
+      bindLoginEvents();
+      if (window.lucide) window.lucide.createIcons();
+      return;
+    }
+
     const summary = calculateFixedDeductions();
     const symbol = state.config.currencySymbol;
 
@@ -453,7 +445,7 @@
                     Wealth Flow Ledger
                   </h1>
                   <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${state.supabaseConnected ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30'}">
-                    ${state.supabaseConnected ? 'Supabase Active' : 'Local Storage Mode'}
+                    ${state.supabaseConnected ? 'Supabase Active' : 'Not Connected'}
                   </span>
                 </div>
                 <p class="text-xs text-slate-400">
@@ -480,6 +472,11 @@
               </div>
 
               <div class="flex items-center gap-1.5">
+                ${state.session ? `
+                <button id="btn-logout" class="p-2 rounded-lg bg-slate-800 hover:bg-rose-950/40 text-slate-300 hover:text-rose-300 border border-slate-700 transition" title="Signed in as ${state.session.user?.email || ''} — Sign Out">
+                  <i data-lucide="log-out" class="w-4 h-4"></i>
+                </button>` : ''}
+
                 <button id="btn-supabase" class="p-2 rounded-lg ${state.supabaseConnected ? 'bg-emerald-900/50 text-emerald-300 border-emerald-700' : 'bg-slate-800 text-slate-200 border-slate-700'} border transition hover:bg-slate-700" title="Supabase Database Configuration">
                   <i data-lucide="database" class="w-4 h-4"></i>
                 </button>
@@ -496,10 +493,6 @@
                   <i data-lucide="upload" class="w-4 h-4"></i>
                   <input type="file" id="input-import" accept=".json" class="hidden" />
                 </label>
-
-                <button id="btn-reset" class="p-2 rounded-lg bg-slate-800 hover:bg-rose-950/40 text-slate-300 hover:text-rose-300 border border-slate-700 transition" title="Reset Demo Sample Data">
-                  <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
-                </button>
 
                 <button id="btn-add-main" class="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs rounded-lg transition shadow-sm ml-1">
                   <i data-lucide="plus" class="w-4 h-4"></i>
@@ -540,7 +533,17 @@
 
       <!-- Main Body Container -->
       <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        
+
+        ${state.syncError ? `
+        <div class="flex items-start gap-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3.5 text-xs">
+          <i data-lucide="alert-triangle" class="w-4 h-4 flex-shrink-0 mt-0.5"></i>
+          <div>
+            <p class="font-semibold">Supabase connection problem</p>
+            <p class="mt-0.5 text-rose-700">${state.syncError}</p>
+            <p class="mt-1 text-rose-700">Data shown below (if any) is not guaranteed to be current, and new records will not save until this is fixed. Check the Supabase icon in the header to review your URL/key.</p>
+          </div>
+        </div>` : ''}
+
         <!-- Search Bar -->
         <div class="flex items-center justify-between gap-4 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
           <div class="flex items-center gap-2.5 text-slate-400 w-full">
@@ -563,7 +566,7 @@
       <!-- Footer -->
       <footer class="bg-white border-t border-slate-200 py-6 mt-12 text-center text-xs text-slate-500">
         <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>© Wealth Flow Ledger — ${state.supabaseConnected ? 'Connected to Supabase PostgreSQL Database' : 'Local Storage Mode'}</span>
+          <span>© Wealth Flow Ledger — ${state.supabaseConnected ? 'Connected to Supabase PostgreSQL Database' : 'Not Connected to Supabase'}</span>
           <span class="text-slate-400">Monthly Outflows • Chitts • Loans & EMIs • Interest Earnings</span>
         </div>
       </footer>
@@ -575,6 +578,92 @@
     if (window.lucide) {
       window.lucide.createIcons();
     }
+  }
+
+  function renderLoginScreen() {
+    return `
+      <div class="flex-1 w-full flex items-center justify-center px-4 py-10 sm:py-16 bg-slate-950">
+        <div class="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-6 sm:p-7 space-y-5">
+          <div class="text-center space-y-2">
+            <div class="mx-auto w-11 h-11 rounded-xl bg-gradient-to-tr from-indigo-600 to-emerald-500 flex items-center justify-center text-white shadow-inner">
+              <i data-lucide="wallet" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h1 class="font-bold text-lg text-slate-900 font-display">Wealth Flow Ledger</h1>
+              <p class="text-xs text-slate-500 mt-0.5">Sign in to view and manage your finances</p>
+            </div>
+          </div>
+          <form id="form-login" class="space-y-3.5" autocomplete="on">
+            <div>
+              <label for="login-email" class="block font-semibold text-slate-700 mb-1 text-xs">Email</label>
+              <input
+                type="email" id="login-email" name="email" required autocomplete="username" inputmode="email"
+                class="w-full p-3 border border-slate-300 rounded-xl text-[16px] leading-tight focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+              />
+            </div>
+            <div>
+              <label for="login-password" class="block font-semibold text-slate-700 mb-1 text-xs">Password</label>
+              <div class="relative">
+                <input
+                  type="password" id="login-password" name="password" required autocomplete="current-password"
+                  class="w-full p-3 pr-11 border border-slate-300 rounded-xl text-[16px] leading-tight focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                />
+                <button
+                  type="button" id="btn-toggle-password" tabindex="-1"
+                  class="absolute inset-y-0 right-0 w-11 flex items-center justify-center text-slate-400 hover:text-slate-600"
+                  aria-label="Show password" aria-pressed="false"
+                >
+                  <i data-lucide="eye" class="w-4 h-4 pointer-events-none"></i>
+                </button>
+              </div>
+            </div>
+            <div id="login-error" class="hidden text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2.5"></div>
+            <button type="submit" class="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-sm shadow-md transition">Sign In</button>
+          </form>
+          <p class="text-center text-[11px] text-slate-400">No public sign-up — accounts are created directly in Supabase.</p>
+        </div>
+      </div>
+    `;
+  }
+
+  function bindLoginEvents() {
+    const form = document.getElementById('form-login');
+    if (!form) return;
+
+    const toggleBtn = document.getElementById('btn-toggle-password');
+    if (toggleBtn) {
+      toggleBtn.onclick = () => {
+        const pwd = document.getElementById('login-password');
+        const showing = pwd.type === 'text';
+        pwd.type = showing ? 'password' : 'text';
+        toggleBtn.setAttribute('aria-pressed', String(!showing));
+        toggleBtn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+        toggleBtn.innerHTML = `<i data-lucide="${showing ? 'eye' : 'eye-off'}" class="w-4 h-4 pointer-events-none"></i>`;
+        if (window.lucide) window.lucide.createIcons();
+        pwd.focus();
+      };
+    }
+
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('login-error');
+      errBox.classList.add('hidden');
+      if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
+
+      setFormBusy(form, true, 'Signing in…');
+      const { error } = await supabase.auth.signInWithPassword({
+        email: document.getElementById('login-email').value.trim(),
+        password: document.getElementById('login-password').value
+      });
+      setFormBusy(form, false);
+
+      if (error) {
+        errBox.textContent = error.message;
+        errBox.classList.remove('hidden');
+        return;
+      }
+      // supabase.auth.onAuthStateChange picks up SIGNED_IN and loads data.
+    };
   }
 
   function renderTabContent() {
@@ -1500,6 +1589,18 @@
     }
 
     // Top Controls
+    const btnLogout = document.getElementById('btn-logout');
+    if (btnLogout) {
+      btnLogout.onclick = async () => {
+        if (!supabase) return;
+        btnLogout.disabled = true;
+        const { error } = await supabase.auth.signOut();
+        btnLogout.disabled = false;
+        if (error) { showToast('Failed to sign out: ' + error.message, 'error'); return; }
+        // onAuthStateChange handles clearing state + rendering the login screen.
+      };
+    }
+
     const btnConfig = document.getElementById('btn-config');
     if (btnConfig) btnConfig.onclick = () => openModal('config');
 
@@ -1509,7 +1610,15 @@
     const btnExport = document.getElementById('btn-export');
     if (btnExport) {
       btnExport.onclick = () => {
-        const json = JSON.stringify(state, null, 2);
+        const exportable = {
+          config: state.config,
+          chitts: state.chitts,
+          loans: state.loans,
+          moneyLent: state.moneyLent,
+          expenses: state.expenses,
+          paidChecklist: state.paidChecklist
+        };
+        const json = JSON.stringify(exportable, null, 2);
         const blob = new Blob([json], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -1525,39 +1634,89 @@
         const file = e.target.files[0];
         if (!file) return;
         const reader = new FileReader();
-        reader.onload = (evt) => {
+        reader.onload = async (evt) => {
+          if (!supabase) {
+            showToast('Not connected to Supabase — cannot restore a backup.', 'error');
+            return;
+          }
           try {
             const imported = JSON.parse(evt.target.result);
-            if (imported.config) state.config = imported.config;
-            if (imported.chitts) state.chitts = imported.chitts;
-            if (imported.loans) state.loans = imported.loans;
-            if (imported.moneyLent) state.moneyLent = imported.moneyLent;
-            if (imported.expenses) state.expenses = imported.expenses;
-            if (imported.paidChecklist) state.paidChecklist = imported.paidChecklist;
-            saveLocalState();
-            render();
-            alert('Backup restored successfully!');
+            const writeErrors = [];
+
+            if (imported.config) {
+              const cfgPayload = {
+                monthly_income: imported.config.monthlyIncome,
+                currency_symbol: imported.config.currencySymbol,
+                estimated_living_expenses: imported.config.estimatedLivingExpenses
+              };
+              const { error } = state.configId
+                ? await supabase.from('user_config').update(cfgPayload).eq('id', state.configId)
+                : await supabase.from('user_config').insert(cfgPayload);
+              if (error) writeErrors.push('config: ' + error.message);
+            }
+            if (Array.isArray(imported.chitts) && imported.chitts.length) {
+              const { error } = await supabase.from('chitt_funds').upsert(imported.chitts.map(c => ({
+                id: c.id, name: c.name, organizer: c.organizer, total_outcome_amount: c.totalOutcomeAmount,
+                monthly_installment: c.monthlyInstallment, start_date: c.startDate, total_months: c.totalMonths,
+                completed_months: c.completedMonths, due_day_of_month: c.dueDayOfMonth, status: c.status,
+                auction_month: c.auctionMonth, actual_received_amount: c.actualReceivedAmount, notes: c.notes
+              })));
+              if (error) writeErrors.push('chitt_funds: ' + error.message);
+            }
+            if (Array.isArray(imported.loans) && imported.loans.length) {
+              const { error } = await supabase.from('loans').upsert(imported.loans.map(l => ({
+                id: l.id, name: l.name, lender: l.lender, principal_amount: l.principalAmount,
+                interest_rate: l.interestRate, total_months: l.totalMonths, start_date: l.startDate,
+                monthly_emi: l.monthlyEmi, completed_emis: l.completedEmis, due_day_of_month: l.dueDayOfMonth,
+                status: l.status, notes: l.notes
+              })));
+              if (error) writeErrors.push('loans: ' + error.message);
+            }
+            if (Array.isArray(imported.moneyLent) && imported.moneyLent.length) {
+              const { error } = await supabase.from('money_lent').upsert(imported.moneyLent.map(m => ({
+                id: m.id, borrower_name: m.borrowerName, principal_amount: m.principalAmount,
+                date_given: m.dateGiven, interest_rate: m.interestRate, interest_type: m.interestType,
+                status: m.status, completion_date: m.completionDate, notes: m.notes
+              })));
+              if (error) {
+                writeErrors.push('money_lent: ' + error.message);
+              } else {
+                const allRepayments = imported.moneyLent.flatMap(m => (m.repayments || []).map(r => ({
+                  id: r.id, lent_id: m.id, date: r.date, amount: r.amount, type: r.type, note: r.note
+                })));
+                if (allRepayments.length) {
+                  const { error: repErr } = await supabase.from('repayments').upsert(allRepayments);
+                  if (repErr) writeErrors.push('repayments: ' + repErr.message);
+                }
+              }
+            }
+            if (Array.isArray(imported.expenses) && imported.expenses.length) {
+              const { error } = await supabase.from('fixed_expenses').upsert(imported.expenses.map(x => ({
+                id: x.id, name: x.name, amount: x.amount, category: x.category,
+                due_day_of_month: x.dueDayOfMonth, is_active: x.isActive
+              })));
+              if (error) writeErrors.push('fixed_expenses: ' + error.message);
+            }
+            if (imported.paidChecklist && typeof imported.paidChecklist === 'object') {
+              const rows = Object.entries(imported.paidChecklist).map(([item_key, is_paid]) => ({ item_key, is_paid }));
+              if (rows.length) {
+                const { error } = await supabase.from('paid_checklist').upsert(rows, { onConflict: 'item_key' });
+                if (error) writeErrors.push('paid_checklist: ' + error.message);
+              }
+            }
+
+            if (writeErrors.length) {
+              console.error('Import errors:', writeErrors);
+              showToast('Some records failed to import — check console.', 'error');
+            } else {
+              showToast('Backup restored to Supabase.', 'success');
+            }
+            await syncFromSupabase();
           } catch (err) {
-            alert('Invalid backup JSON file.');
+            showToast('Invalid backup JSON file.', 'error');
           }
         };
         reader.readAsText(file);
-      };
-    }
-
-    const btnReset = document.getElementById('btn-reset');
-    if (btnReset) {
-      btnReset.onclick = () => {
-        if (confirm('Reset all records to initial demo sample data?')) {
-          state.config = INITIAL_CONFIG;
-          state.chitts = INITIAL_CHITTS;
-          state.loans = INITIAL_LOANS;
-          state.moneyLent = INITIAL_MONEY_LENT;
-          state.expenses = INITIAL_EXPENSES;
-          state.paidChecklist = {};
-          saveLocalState();
-          render();
-        }
       };
     }
 
@@ -1588,15 +1747,18 @@
     // Checklist Toggles
     document.querySelectorAll('[data-check-key]').forEach(btn => {
       btn.onclick = async () => {
+        if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
         const key = btn.dataset.checkKey;
-        state.paidChecklist[key] = !state.paidChecklist[key];
-        saveLocalState();
-        if (supabase) {
-          await supabase.from('paid_checklist').upsert({
-            item_key: key,
-            is_paid: state.paidChecklist[key]
-          }, { onConflict: 'item_key' });
+        const nextVal = !state.paidChecklist[key];
+        const { error } = await supabase.from('paid_checklist').upsert({
+          item_key: key,
+          is_paid: nextVal
+        }, { onConflict: 'item_key' });
+        if (error) {
+          showToast('Failed to save checklist item: ' + error.message, 'error');
+          return;
         }
+        state.paidChecklist[key] = nextVal;
         render();
       };
     });
@@ -1604,15 +1766,18 @@
     // Chit Steppers (+1 Month / -1 Month)
     document.querySelectorAll('[data-chit-step]').forEach(btn => {
       btn.onclick = async () => {
+        if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
         const id = btn.dataset.chitStep;
         const delta = parseInt(btn.dataset.delta, 10);
         const chit = state.chitts.find(c => c.id === id);
         if (chit) {
-          chit.completedMonths = Math.max(0, Math.min(chit.totalMonths, chit.completedMonths + delta));
-          saveLocalState();
-          if (supabase) {
-            await supabase.from('chitt_funds').update({ completed_months: chit.completedMonths }).eq('id', id);
+          const nextVal = Math.max(0, Math.min(chit.totalMonths, chit.completedMonths + delta));
+          const { error } = await supabase.from('chitt_funds').update({ completed_months: nextVal }).eq('id', id);
+          if (error) {
+            showToast('Failed to update chit: ' + error.message, 'error');
+            return;
           }
+          chit.completedMonths = nextVal;
           render();
         }
       };
@@ -1621,15 +1786,18 @@
     // Loan Steppers (+1 EMI Paid / -1 EMI)
     document.querySelectorAll('[data-loan-step]').forEach(btn => {
       btn.onclick = async () => {
+        if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
         const id = btn.dataset.loanStep;
         const delta = parseInt(btn.dataset.delta, 10);
         const loan = state.loans.find(l => l.id === id);
         if (loan) {
-          loan.completedEmis = Math.max(0, Math.min(loan.totalMonths, loan.completedEmis + delta));
-          saveLocalState();
-          if (supabase) {
-            await supabase.from('loans').update({ completed_emis: loan.completedEmis }).eq('id', id);
+          const nextVal = Math.max(0, Math.min(loan.totalMonths, loan.completedEmis + delta));
+          const { error } = await supabase.from('loans').update({ completed_emis: nextVal }).eq('id', id);
+          if (error) {
+            showToast('Failed to update loan: ' + error.message, 'error');
+            return;
           }
+          loan.completedEmis = nextVal;
           render();
         }
       };
@@ -1656,11 +1824,12 @@
     // Delete Chit
     document.querySelectorAll('[data-delete-chit]').forEach(btn => {
       btn.onclick = async () => {
+        if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
         const id = btn.dataset.deleteChit;
         if (confirm('Delete this chit fund record?')) {
+          const { error } = await supabase.from('chitt_funds').delete().eq('id', id);
+          if (error) { showToast('Failed to delete: ' + error.message, 'error'); return; }
           state.chitts = state.chitts.filter(c => c.id !== id);
-          saveLocalState();
-          if (supabase) await supabase.from('chitt_funds').delete().eq('id', id);
           render();
         }
       };
@@ -1678,11 +1847,12 @@
     // Delete Loan
     document.querySelectorAll('[data-delete-loan]').forEach(btn => {
       btn.onclick = async () => {
+        if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
         const id = btn.dataset.deleteLoan;
         if (confirm('Delete this loan entry?')) {
+          const { error } = await supabase.from('loans').delete().eq('id', id);
+          if (error) { showToast('Failed to delete: ' + error.message, 'error'); return; }
           state.loans = state.loans.filter(l => l.id !== id);
-          saveLocalState();
-          if (supabase) await supabase.from('loans').delete().eq('id', id);
           render();
         }
       };
@@ -1700,11 +1870,12 @@
     // Delete Money Lent
     document.querySelectorAll('[data-delete-lent]').forEach(btn => {
       btn.onclick = async () => {
+        if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
         const id = btn.dataset.deleteLent;
         if (confirm('Delete this money lent record?')) {
+          const { error } = await supabase.from('money_lent').delete().eq('id', id);
+          if (error) { showToast('Failed to delete: ' + error.message, 'error'); return; }
           state.moneyLent = state.moneyLent.filter(m => m.id !== id);
-          saveLocalState();
-          if (supabase) await supabase.from('money_lent').delete().eq('id', id);
           render();
         }
       };
@@ -1713,11 +1884,12 @@
     // Delete Expense
     document.querySelectorAll('[data-delete-expense]').forEach(btn => {
       btn.onclick = async () => {
+        if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
         const id = btn.dataset.deleteExpense;
         if (confirm('Delete this fixed expense / bill?')) {
+          const { error } = await supabase.from('fixed_expenses').delete().eq('id', id);
+          if (error) { showToast('Failed to delete: ' + error.message, 'error'); return; }
           state.expenses = state.expenses.filter(e => e.id !== id);
-          saveLocalState();
-          if (supabase) await supabase.from('fixed_expenses').delete().eq('id', id);
           render();
         }
       };
@@ -1735,20 +1907,19 @@
     // Toggle Settled / Reopen Money Lent
     document.querySelectorAll('[data-toggle-settled]').forEach(btn => {
       btn.onclick = async () => {
+        if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
         const id = btn.dataset.toggleSettled;
         const item = state.moneyLent.find(m => m.id === id);
         if (item) {
-          item.status = item.status === 'completed' ? 'active' : 'completed';
-          if (item.status === 'completed') {
-            item.completionDate = new Date().toISOString().slice(0, 10);
-          }
-          saveLocalState();
-          if (supabase) {
-            await supabase.from('money_lent').update({
-              status: item.status,
-              completion_date: item.completionDate || null
-            }).eq('id', id);
-          }
+          const nextStatus = item.status === 'completed' ? 'active' : 'completed';
+          const nextCompletionDate = nextStatus === 'completed' ? new Date().toISOString().slice(0, 10) : null;
+          const { error } = await supabase.from('money_lent').update({
+            status: nextStatus,
+            completion_date: nextCompletionDate
+          }).eq('id', id);
+          if (error) { showToast('Failed to update: ' + error.message, 'error'); return; }
+          item.status = nextStatus;
+          item.completionDate = nextCompletionDate;
           render();
         }
       };
@@ -1759,22 +1930,33 @@
       btn.onclick = closeModal;
     });
 
-    // Form Submissions
+    // Form Submissions — Supabase-first: the write must succeed before the
+    // UI reflects it. Nothing is treated as saved unless the DB confirms it.
+
     const formConfig = document.getElementById('form-config');
     if (formConfig) {
       formConfig.onsubmit = async (e) => {
         e.preventDefault();
-        state.config.currencySymbol = document.getElementById('cfg-symbol').value;
-        state.config.monthlyIncome = parseFloat(document.getElementById('cfg-income').value) || 0;
-        state.config.estimatedLivingExpenses = parseFloat(document.getElementById('cfg-living').value) || 0;
-        saveLocalState();
-        if (supabase) {
-          await supabase.from('user_config').upsert({
-            monthly_income: state.config.monthlyIncome,
-            currency_symbol: state.config.currencySymbol,
-            estimated_living_expenses: state.config.estimatedLivingExpenses
-          });
-        }
+        if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
+        setFormBusy(formConfig, true);
+        const payload = {
+          monthly_income: parseFloat(document.getElementById('cfg-income').value) || 0,
+          currency_symbol: document.getElementById('cfg-symbol').value,
+          estimated_living_expenses: parseFloat(document.getElementById('cfg-living').value) || 0
+        };
+        const query = state.configId
+          ? supabase.from('user_config').update(payload).eq('id', state.configId).select().single()
+          : supabase.from('user_config').insert(payload).select().single();
+        const { data, error } = await query;
+        setFormBusy(formConfig, false);
+        if (error) { showToast('Failed to save config: ' + error.message, 'error'); return; }
+        state.configId = data.id;
+        state.config = {
+          monthlyIncome: Number(data.monthly_income),
+          currencySymbol: data.currency_symbol || '₹',
+          estimatedLivingExpenses: Number(data.estimated_living_expenses)
+        };
+        showToast('Saved.', 'success');
         closeModal();
       };
     }
@@ -1787,8 +1969,8 @@
         state.supabaseKey = document.getElementById('sb-key').value.trim();
         localStorage.setItem('wfl_supabase_url', state.supabaseUrl);
         localStorage.setItem('wfl_supabase_key', state.supabaseKey);
-        initSupabase();
         closeModal();
+        initSupabase();
       };
     }
 
@@ -1796,42 +1978,30 @@
     if (formChit) {
       formChit.onsubmit = async (e) => {
         e.preventDefault();
+        if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
         const editing = state.selectedItem && state.selectedItem.id;
-        const payload = {
+        const row = {
           id: editing ? state.selectedItem.id : generateUUID(),
           name: document.getElementById('chit-name').value,
           organizer: document.getElementById('chit-org').value,
-          totalOutcomeAmount: parseFloat(document.getElementById('chit-outcome').value) || 0,
-          monthlyInstallment: parseFloat(document.getElementById('chit-inst').value) || 0,
-          startDate: document.getElementById('chit-start').value,
-          totalMonths: parseInt(document.getElementById('chit-total').value, 10) || 25,
-          completedMonths: parseInt(document.getElementById('chit-done').value, 10) || 0,
-          dueDayOfMonth: 5,
-          status: 'active'
+          total_outcome_amount: parseFloat(document.getElementById('chit-outcome').value) || 0,
+          monthly_installment: parseFloat(document.getElementById('chit-inst').value) || 0,
+          start_date: document.getElementById('chit-start').value,
+          total_months: parseInt(document.getElementById('chit-total').value, 10) || 25,
+          completed_months: parseInt(document.getElementById('chit-done').value, 10) || 0,
+          due_day_of_month: editing ? state.selectedItem.dueDayOfMonth : 5,
+          status: editing ? state.selectedItem.status : 'active'
         };
 
-        if (editing) {
-          const idx = state.chitts.findIndex(c => c.id === payload.id);
-          if (idx !== -1) state.chitts[idx] = payload;
-        } else {
-          state.chitts.push(payload);
-        }
+        setFormBusy(formChit, true);
+        const { data, error } = await supabase.from('chitt_funds').upsert(row).select().single();
+        setFormBusy(formChit, false);
+        if (error) { showToast('Failed to save chit fund: ' + error.message, 'error'); return; }
 
-        saveLocalState();
-        if (supabase) {
-          await supabase.from('chitt_funds').upsert({
-            id: payload.id,
-            name: payload.name,
-            organizer: payload.organizer,
-            total_outcome_amount: payload.totalOutcomeAmount,
-            monthly_installment: payload.monthlyInstallment,
-            start_date: payload.startDate,
-            total_months: payload.totalMonths,
-            completed_months: payload.completedMonths,
-            due_day_of_month: payload.dueDayOfMonth,
-            status: payload.status
-          });
-        }
+        const mapped = mapChitRow(data);
+        const idx = state.chitts.findIndex(c => c.id === mapped.id);
+        if (idx !== -1) state.chitts[idx] = mapped; else state.chitts.push(mapped);
+        showToast('Saved to Supabase.', 'success');
         closeModal();
       };
     }
@@ -1840,42 +2010,31 @@
     if (formLoan) {
       formLoan.onsubmit = async (e) => {
         e.preventDefault();
+        if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
         const editing = state.selectedItem && state.selectedItem.id;
-        const payload = {
+        const row = {
           id: editing ? state.selectedItem.id : generateUUID(),
           name: document.getElementById('loan-name').value,
           lender: document.getElementById('loan-lender').value,
-          principalAmount: parseFloat(document.getElementById('loan-principal').value) || 0,
-          monthlyEmi: parseFloat(document.getElementById('loan-emi').value) || 0,
-          startDate: document.getElementById('loan-start').value,
-          totalMonths: parseInt(document.getElementById('loan-total').value, 10) || 12,
-          completedEmis: parseInt(document.getElementById('loan-done').value, 10) || 0,
-          dueDayOfMonth: 10,
-          status: 'active'
+          principal_amount: parseFloat(document.getElementById('loan-principal').value) || 0,
+          interest_rate: editing ? state.selectedItem.interestRate : 0,
+          monthly_emi: parseFloat(document.getElementById('loan-emi').value) || 0,
+          start_date: document.getElementById('loan-start').value,
+          total_months: parseInt(document.getElementById('loan-total').value, 10) || 12,
+          completed_emis: parseInt(document.getElementById('loan-done').value, 10) || 0,
+          due_day_of_month: editing ? state.selectedItem.dueDayOfMonth : 10,
+          status: editing ? state.selectedItem.status : 'active'
         };
 
-        if (editing) {
-          const idx = state.loans.findIndex(l => l.id === payload.id);
-          if (idx !== -1) state.loans[idx] = payload;
-        } else {
-          state.loans.push(payload);
-        }
+        setFormBusy(formLoan, true);
+        const { data, error } = await supabase.from('loans').upsert(row).select().single();
+        setFormBusy(formLoan, false);
+        if (error) { showToast('Failed to save loan: ' + error.message, 'error'); return; }
 
-        saveLocalState();
-        if (supabase) {
-          await supabase.from('loans').upsert({
-            id: payload.id,
-            name: payload.name,
-            lender: payload.lender,
-            principal_amount: payload.principalAmount,
-            monthly_emi: payload.monthlyEmi,
-            start_date: payload.startDate,
-            total_months: payload.totalMonths,
-            completed_emis: payload.completedEmis,
-            due_day_of_month: payload.dueDayOfMonth,
-            status: payload.status
-          });
-        }
+        const mapped = mapLoanRow(data);
+        const idx = state.loans.findIndex(l => l.id === mapped.id);
+        if (idx !== -1) state.loans[idx] = mapped; else state.loans.push(mapped);
+        showToast('Saved to Supabase.', 'success');
         closeModal();
       };
     }
@@ -1884,37 +2043,27 @@
     if (formLent) {
       formLent.onsubmit = async (e) => {
         e.preventDefault();
+        if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
         const editing = state.selectedItem && state.selectedItem.id;
-        const payload = {
+        const row = {
           id: editing ? state.selectedItem.id : generateUUID(),
-          borrowerName: document.getElementById('lent-borrower').value,
-          principalAmount: parseFloat(document.getElementById('lent-principal').value) || 0,
-          dateGiven: document.getElementById('lent-date').value,
-          interestRate: parseFloat(document.getElementById('lent-rate').value) || 0,
-          interestType: document.getElementById('lent-type').value,
-          status: 'active',
-          repayments: editing && state.selectedItem.repayments ? state.selectedItem.repayments : []
+          borrower_name: document.getElementById('lent-borrower').value,
+          principal_amount: parseFloat(document.getElementById('lent-principal').value) || 0,
+          date_given: document.getElementById('lent-date').value,
+          interest_rate: parseFloat(document.getElementById('lent-rate').value) || 0,
+          interest_type: document.getElementById('lent-type').value,
+          status: editing ? state.selectedItem.status : 'active'
         };
 
-        if (editing) {
-          const idx = state.moneyLent.findIndex(m => m.id === payload.id);
-          if (idx !== -1) state.moneyLent[idx] = payload;
-        } else {
-          state.moneyLent.push(payload);
-        }
+        setFormBusy(formLent, true);
+        const { data, error } = await supabase.from('money_lent').upsert(row).select('*, repayments(*)').single();
+        setFormBusy(formLent, false);
+        if (error) { showToast('Failed to save record: ' + error.message, 'error'); return; }
 
-        saveLocalState();
-        if (supabase) {
-          await supabase.from('money_lent').upsert({
-            id: payload.id,
-            borrower_name: payload.borrowerName,
-            principal_amount: payload.principalAmount,
-            date_given: payload.dateGiven,
-            interest_rate: payload.interestRate,
-            interest_type: payload.interestType,
-            status: payload.status
-          });
-        }
+        const mapped = mapLentRow(data);
+        const idx = state.moneyLent.findIndex(m => m.id === mapped.id);
+        if (idx !== -1) state.moneyLent[idx] = mapped; else state.moneyLent.push(mapped);
+        showToast('Saved to Supabase.', 'success');
         closeModal();
       };
     }
@@ -1923,30 +2072,29 @@
     if (formRepayment) {
       formRepayment.onsubmit = async (e) => {
         e.preventDefault();
-        const rep = {
+        if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
+        if (!state.selectedItem) { closeModal(); return; }
+
+        const row = {
           id: generateUUID(),
+          lent_id: state.selectedItem.id,
           type: document.getElementById('rep-type').value,
           amount: parseFloat(document.getElementById('rep-amount').value) || 0,
           date: document.getElementById('rep-date').value,
           note: document.getElementById('rep-note').value
         };
 
-        if (state.selectedItem) {
-          if (!state.selectedItem.repayments) state.selectedItem.repayments = [];
-          state.selectedItem.repayments.push(rep);
-          saveLocalState();
+        setFormBusy(formRepayment, true);
+        const { data, error } = await supabase.from('repayments').insert(row).select().single();
+        setFormBusy(formRepayment, false);
+        if (error) { showToast('Failed to save repayment: ' + error.message, 'error'); return; }
 
-          if (supabase) {
-            await supabase.from('repayments').insert({
-              id: rep.id,
-              lent_id: state.selectedItem.id,
-              amount: rep.amount,
-              type: rep.type,
-              date: rep.date,
-              note: rep.note
-            });
-          }
+        const lentItem = state.moneyLent.find(m => m.id === state.selectedItem.id);
+        if (lentItem) {
+          if (!lentItem.repayments) lentItem.repayments = [];
+          lentItem.repayments.push(mapRepaymentRow(data));
         }
+        showToast('Saved to Supabase.', 'success');
         closeModal();
       };
     }
@@ -1955,41 +2103,37 @@
     if (formExpense) {
       formExpense.onsubmit = async (e) => {
         e.preventDefault();
-        const payload = {
+        if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
+        const row = {
           id: generateUUID(),
           name: document.getElementById('exp-name').value,
           amount: parseFloat(document.getElementById('exp-amount').value) || 0,
-          dueDayOfMonth: parseInt(document.getElementById('exp-day').value, 10) || 1,
+          due_day_of_month: parseInt(document.getElementById('exp-day').value, 10) || 1,
           category: document.getElementById('exp-category').value,
-          isActive: true
+          is_active: true
         };
 
-        state.expenses.push(payload);
-        saveLocalState();
+        setFormBusy(formExpense, true);
+        const { data, error } = await supabase.from('fixed_expenses').insert(row).select().single();
+        setFormBusy(formExpense, false);
+        if (error) { showToast('Failed to save expense: ' + error.message, 'error'); return; }
 
-        if (supabase) {
-          await supabase.from('fixed_expenses').insert({
-            id: payload.id,
-            name: payload.name,
-            amount: payload.amount,
-            due_day_of_month: payload.dueDayOfMonth,
-            category: payload.category,
-            is_active: payload.isActive
-          });
-        }
+        state.expenses.push(mapExpenseRow(data));
+        showToast('Saved to Supabase.', 'success');
         closeModal();
       };
     }
 
     document.querySelectorAll('[data-toggle-emi]').forEach(btn => {
       btn.onclick = async () => {
+        if (!supabase) { showToast('Not connected to Supabase.', 'error'); return; }
         const index = parseInt(btn.dataset.toggleEmi, 10);
         if (state.selectedItem) {
+          const { error } = await supabase.from('loans').update({ completed_emis: index }).eq('id', state.selectedItem.id);
+          if (error) { showToast('Failed to update: ' + error.message, 'error'); return; }
           state.selectedItem.completedEmis = index;
-          saveLocalState();
-          if (supabase) {
-            await supabase.from('loans').update({ completed_emis: index }).eq('id', state.selectedItem.id);
-          }
+          const loan = state.loans.find(l => l.id === state.selectedItem.id);
+          if (loan) loan.completedEmis = index;
           render();
         }
       };
