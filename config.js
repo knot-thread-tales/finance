@@ -1,8 +1,8 @@
 // Wealth Flow Ledger - System Configuration
 const CONFIG = {
   supabase: {
-    url: 'https://tcsyauxkchynhiwkycoz.supabase.co',
-    anonKey: 'sb_publishable_Kr4eCoIF98CXihaVh1IcUw_j5HVZoBN',
+    url: 'https://oeszzsnvpgjcyfpxrtci.supabase.co',
+    anonKey: 'sb_publishable_KrBa7utGa-WxCTRvebvgqg_pqP8CqJd',
   },
   app: {
     name: 'Wealth Flow Ledger',
