@@ -243,6 +243,7 @@
       const { data: ln, error: lnErr } = await supabase.from('loans').select('*').order('created_at', { ascending: true });
       if (lnErr) errors.push('loans: ' + lnErr.message);
       state.loans = (ln || []).map(mapLoanRow);
+      if (!lnErr) await autoLogLoanEmis();
 
       // 4. Money Lent & Repayments
       const { data: ml, error: mlErr } = await supabase.from('money_lent').select('*, repayments(*)').order('created_at', { ascending: true });
@@ -284,15 +285,24 @@
     return `${symbol}${safe.toLocaleString('en-IN')}`;
   }
 
+  function ordinalSuffix(day) {
+    const d = Number(day) || 0;
+    if (d % 10 === 1 && d % 100 !== 11) return 'st';
+    if (d % 10 === 2 && d % 100 !== 12) return 'nd';
+    if (d % 10 === 3 && d % 100 !== 13) return 'rd';
+    return 'th';
+  }
+
+  // Whole-month "anniversary day" counter — used for interest crediting.
+  // No proration: a month only counts once its anniversary day-of-month has
+  // been reached or passed (e.g. lent on the 15th → the next full month of
+  // interest is only credited once the calendar reaches the 15th again).
   function calculateMonthsDifference(fromDateStr, toDateStr = new Date().toISOString().slice(0, 10)) {
     const from = new Date(fromDateStr);
     const to = new Date(toDateStr);
-    if (isNaN(from.getTime()) || isNaN(to.getTime())) return 0;
-    const yearDiff = to.getFullYear() - from.getFullYear();
-    const monthDiff = to.getMonth() - from.getMonth();
-    const dayDiff = to.getDate() - from.getDate();
-    let months = yearDiff * 12 + monthDiff;
-    if (dayDiff > 0) months += dayDiff / 30;
+    if (isNaN(from.getTime()) || isNaN(to.getTime()) || to < from) return 0;
+    let months = (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
+    if (to.getDate() < from.getDate()) months -= 1;
     return Math.max(0, months);
   }
 
@@ -366,7 +376,7 @@
     const isCompleted = item.status === 'completed' || (outstandingPrincipal === 0 && pendingInterest <= 0);
 
     return {
-      monthsElapsed: Math.round(monthsElapsed * 10) / 10,
+      monthsElapsed,
       monthlyInterestAmount,
       totalInterestEarned,
       interestReceivedSoFar,
@@ -376,6 +386,60 @@
       totalExpectedOutcome,
       isCompleted
     };
+  }
+
+  // Calendar date of the Nth EMI (1-indexed) for a loan, based on its own
+  // due_day_of_month. If the loan was disbursed after that day-of-month,
+  // the first EMI falls in the following month (standard EMI convention).
+  function getLoanEmiDate(loan, index) {
+    const start = new Date(loan.startDate);
+    const dueDay = loan.dueDayOfMonth || 5;
+    let year = start.getFullYear();
+    let month = start.getMonth();
+    if (start.getDate() > dueDay) month += 1;
+    month += (index - 1);
+    return new Date(year, month, dueDay);
+  }
+
+  // How many of a loan's EMIs have a due date on/before `today` — i.e. how
+  // many should already be considered "logged" regardless of whether anyone
+  // manually clicked anything.
+  function countDueEmisElapsed(loan, today = new Date()) {
+    if (!loan.startDate || isNaN(new Date(loan.startDate).getTime())) return 0;
+    let count = 0;
+    for (let i = 1; i <= loan.totalMonths; i++) {
+      if (getLoanEmiDate(loan, i) <= today) count = i; else break;
+    }
+    return count;
+  }
+
+  // Auto-logs EMIs whose due date has already passed. Only ever moves a
+  // loan's completed count forward to match real elapsed time — it never
+  // reduces it, so a manual correction (e.g. foreclosure, skipped EMI via
+  // the -1 stepper) is never fought or overwritten by this. Runs once per
+  // data load (page open / sign-in / reconnect), since there's no server
+  // cron here — "auto" means "caught up next time the app is opened".
+  async function autoLogLoanEmis() {
+    if (!supabase) return;
+    const today = new Date();
+    const updates = [];
+    for (const loan of state.loans) {
+      if (loan.status !== 'active') continue;
+      const dueCount = Math.min(loan.totalMonths, countDueEmisElapsed(loan, today));
+      if (dueCount > loan.completedEmis) updates.push({ loan, dueCount });
+    }
+    if (updates.length === 0) return;
+
+    for (const { loan, dueCount } of updates) {
+      const { error } = await supabase.from('loans').update({ completed_emis: dueCount }).eq('id', loan.id);
+      if (error) {
+        console.error('Auto-log failed for loan', loan.name, error.message);
+      } else {
+        loan.completedEmis = dueCount;
+      }
+    }
+    const names = updates.map(u => u.loan.name).join(', ');
+    showToast(`Auto-logged this month's EMI for: ${names}`, 'success');
   }
 
   function calculateFixedDeductions() {
@@ -1517,7 +1581,8 @@
       const loan = state.selectedItem || {};
       const items = Array.from({ length: loan.totalMonths }, (_, i) => ({
         index: i + 1,
-        isPaid: i < loan.completedEmis
+        isPaid: i < loan.completedEmis,
+        monthLabel: getLoanEmiDate(loan, i + 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
       }));
 
       return `
@@ -1526,14 +1591,14 @@
             <div class="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <h3 class="font-bold text-slate-900 text-base font-display">${loan.name} — EMI Schedule</h3>
-                <p class="text-xs text-slate-500">${loan.completedEmis} of ${loan.totalMonths} EMIs completed</p>
+                <p class="text-xs text-slate-500">${loan.completedEmis} of ${loan.totalMonths} EMIs completed • Due on the ${loan.dueDayOfMonth || 5}${ordinalSuffix(loan.dueDayOfMonth || 5)} of each month</p>
               </div>
               <button class="btn-close-modal p-1 text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
             </div>
             <div class="max-h-80 overflow-y-auto divide-y divide-slate-100 text-xs">
               ${items.map(item => `
                 <div class="py-2.5 px-3 flex items-center justify-between hover:bg-slate-50">
-                  <span class="font-bold text-slate-800">EMI #${item.index}</span>
+                  <span class="font-bold text-slate-800">${item.monthLabel}</span>
                   <div class="flex items-center gap-3">
                     <span class="font-semibold text-slate-600">${formatCurrency(loan.monthlyEmi, state.config.currencySymbol)}</span>
                     <button data-toggle-emi="${item.index}" class="px-3 py-1 rounded-lg text-xs font-bold transition ${item.isPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}">
@@ -2022,7 +2087,7 @@
           start_date: document.getElementById('loan-start').value,
           total_months: parseInt(document.getElementById('loan-total').value, 10) || 12,
           completed_emis: parseInt(document.getElementById('loan-done').value, 10) || 0,
-          due_day_of_month: editing ? state.selectedItem.dueDayOfMonth : 10,
+          due_day_of_month: editing ? state.selectedItem.dueDayOfMonth : 5,
           status: editing ? state.selectedItem.status : 'active'
         };
 
